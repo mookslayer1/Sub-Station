@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "Graph.h"
 
 namespace ui
 {
@@ -150,7 +151,7 @@ namespace ui
         Segmented *hpfSlope = nullptr, *lpfSlope = nullptr;
 
         Knob *eqFreq[Params::numBandEqs] {}, *eqGain[Params::numBandEqs] {}, *eqQ[Params::numBandEqs] {}, *eqThr[Params::numBandEqs] {};
-        Toggle *eqDyn[Params::numBandEqs] {}, *snap = nullptr;
+        Toggle *eqDyn[Params::numBandEqs] {}, *snap = nullptr, *harm = nullptr;
         juce::Label* eqLive[Params::numBandEqs] {};
 
         Toggle* compOn = nullptr;
@@ -199,7 +200,11 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int baseWidth = 1240, baseHeight = 760;
+    static constexpr int baseWidth = 1240, baseHeight = 988;
+
+    /** Runs one UI refresh (meters, analyser, curves) - the timer does this 30x a second. */
+    void tick() { content.refresh(); }
+    ui::Graph& getGraph() { return content.graph; }
 
 private:
     void timerCallback() override;
@@ -212,6 +217,7 @@ private:
         void paint (juce::Graphics&) override;
         void resized() override;
         void refresh();
+        ui::Graph graph;
     private:
         SubStationAudioProcessor& proc;
         ui::Knob input, crossover, output;

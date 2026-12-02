@@ -366,6 +366,9 @@ namespace ui
         {
             snap = &make<Toggle> (eq, s, ids.snap(), "SNAP", accent);
             snap->setTooltip ("Snap the note frequencies to the nearest musical pitch");
+            harm = &make<Toggle> (eq, s, ids.harm(), "HARM", accent);
+            harm->setTooltip ("Apply each note's move to its 2nd and 3rd harmonics too (70% / 50% depth) - "
+                              "the part of a bass note you actually hear on headphones and small speakers");
         }
 
         // comp
@@ -439,7 +442,10 @@ namespace ui
         // ---- EQ
         {
             if (snap != nullptr)
+            {
                 snap->setBounds (eq.getWidth() - 8 - 50, 6, 50, 18);
+                harm->setBounds (eq.getWidth() - 8 - 50 - 6 - 50, 6, 50, 18);
+            }
 
             auto c = eq.content();
             int h; rows (c, h);
@@ -602,7 +608,8 @@ namespace ui
 
 //==============================================================================
 SubStationAudioProcessorEditor::Content::Content (SubStationAudioProcessor& p)
-    : proc (p),
+    : graph (p),
+      proc (p),
       input     (p.apvts, Params::inGain,  "INPUT",     ui::colours::master, true),
       crossover (p.apvts, Params::xover,   "CROSSOVER", ui::colours::sub),
       output    (p.apvts, Params::outGain, "OUTPUT",    ui::colours::master, true),
@@ -611,7 +618,7 @@ SubStationAudioProcessorEditor::Content::Content (SubStationAudioProcessor& p)
       midStrip  (p.apvts, Params::mid),
       master    (p.apvts)
 {
-    for (auto* c : std::initializer_list<juce::Component*> { &input, &crossover, &output, &onAir, &latency, &subStrip, &midStrip, &master })
+    for (auto* c : std::initializer_list<juce::Component*> { &graph, &input, &crossover, &output, &onAir, &latency, &subStrip, &midStrip, &master })
         addAndMakeVisible (c);
 
     latency.setFont (ui::font (11.0f, true));
@@ -653,6 +660,8 @@ void SubStationAudioProcessorEditor::Content::resized()
 
     r = r.reduced (12, 0);
     r.removeFromTop (10);
+    graph.setBounds (r.removeFromTop (240));
+    r.removeFromTop (8);
     subStrip.setBounds (r.removeFromTop (232));
     r.removeFromTop (8);
     midStrip.setBounds (r.removeFromTop (232));
@@ -670,6 +679,7 @@ void SubStationAudioProcessorEditor::Content::refresh()
     subStrip.refresh (proc);
     midStrip.refresh (proc);
     master.refresh (proc);
+    graph.refresh();
 }
 
 //==============================================================================
@@ -681,11 +691,11 @@ SubStationAudioProcessorEditor::SubStationAudioProcessorEditor (SubStationAudioP
     content.setSize (baseWidth, baseHeight);
 
     setResizable (true, true);
-    setResizeLimits (baseWidth * 6 / 10, baseHeight * 6 / 10, baseWidth * 3 / 2, baseHeight * 3 / 2);
+    setResizeLimits (baseWidth * 5 / 10, baseHeight * 5 / 10, baseWidth * 3 / 2, baseHeight * 3 / 2);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio ((double) baseWidth / baseHeight);
 
-    setSize (baseWidth * 9 / 10, baseHeight * 9 / 10);
+    setSize (baseWidth * 8 / 10, baseHeight * 8 / 10);
     startTimerHz (30);
 }
 

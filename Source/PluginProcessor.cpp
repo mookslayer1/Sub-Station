@@ -66,7 +66,10 @@ void SubStationAudioProcessor::bindBand (Band& b, Params::Band which)
     }
 
     if (which == Params::sub)
+    {
         p.snap = get (ids.snap());
+        p.harm = get (ids.harm());
+    }
 
     p.compOn = get (ids.compOn()); p.compType = get (ids.compType()); p.compAmount = get (ids.compAmount());
     p.compGain = get (ids.compGain()); p.compAttack = get (ids.compAttack()); p.compRelease = get (ids.compRelease());
@@ -113,6 +116,8 @@ void SubStationAudioProcessor::prepareToPlay (double sampleRate, int samplesPerB
         b.osStudio = std::make_unique<OS> ((size_t) numCh, 3, OS::filterHalfBandFIREquiripple, true, true);
         b.osStudio->initProcessing ((size_t) maxBlock);
     }
+
+    for (auto& nt : notes) nt.prepare (fs);
 
     firLatency = LinearPhaseCrossover::latencyFor (fs);
     delayLine.setSize (numCh, firLatency + maxBlock + 1);
@@ -172,6 +177,14 @@ void SubStationAudioProcessor::resetDsp()
         b.opto.reset(); b.fet.reset(); b.dc.reset();
         if (b.osLive)   b.osLive->reset();
         if (b.osStudio) b.osStudio->reset();
+    }
+
+    outerHpf.reset(); outerLpf.reset(); outerHpfS.snap(); outerLpfS.snap();
+    for (int e = 0; e < Params::numBandEqs; ++e)
+    {
+        notes[e].reset();
+        for (auto& h : harmonics[e]) h.reset();
+        noteFreqS[e].snap(); noteGainS[e].snap(); noteQS[e].snap();
     }
 
     for (int i = 0; i < Params::numMasterBands; ++i)
@@ -238,6 +251,12 @@ void SubStationAudioProcessor::processChunk (float* const* io, int chans, int n)
         }
         inGainS = target;
     }
+
+    const int scopeStart = scopeWrite.load (std::memory_order_relaxed);
+    captureScope (scopePre, io, chans, n);
+
+    // ---------------------------------------------------------------- full-band: outer filters + notes
+    processOuter (io, chans, n);
 
     // ---------------------------------------------------------------- crossover
     auto& subBuf = bands[Params::sub].buffer;
@@ -394,6 +413,103 @@ void SubStationAudioProcessor::processChunk (float* const* io, int chans, int n)
         fade = fadeEnd;
         outputPeak = juce::jmax (outputPeak.load() * 0.9f, peak);
     }
+
+    // post tap goes in the same slots as the pre tap, then the write head moves on
+    for (int i = 0; i < n; ++i)
+    {
+        float m = 0.0f;
+        for (int ch = 0; ch < chans; ++ch) m += io[ch][i];
+        scopePost[(scopeStart + i) % scopeSize] = m / (float) chans;
+    }
+    scopeWrite.store ((scopeStart + n) % scopeSize, std::memory_order_release);
+}
+
+void SubStationAudioProcessor::captureScope (float* dest, float* const* io, int chans, int n) noexcept
+{
+    const int start = scopeWrite.load (std::memory_order_relaxed);
+    for (int i = 0; i < n; ++i)
+    {
+        float m = 0.0f;
+        for (int ch = 0; ch < chans; ++ch) m += io[ch][i];
+        dest[(start + i) % scopeSize] = m / (float) chans;
+    }
+}
+
+void SubStationAudioProcessor::copyScope (bool post, float* dest, int num) const noexcept
+{
+    const float* src = post ? scopePost : scopePre;
+    const int end = scopeWrite.load (std::memory_order_acquire);
+    num = juce::jmin (num, scopeSize);
+    for (int i = 0; i < num; ++i)
+        dest[i] = src[(end - num + i + scopeSize) % scopeSize];
+}
+
+void SubStationAudioProcessor::processOuter (float* const* io, int chans, int n)
+{
+    // The sub HPF, the mid LPF and the two notes all run on the full signal before the split.
+    // - notes near the crossover cut the whole note, not just the half that lands in the sub band
+    // - the HPF/LPF phase shift hits both bands equally, so they still sum flat
+    const auto& sp = bands[Params::sub].p;
+    const auto& mp = bands[Params::mid].p;
+
+    const bool hpfOn = sp.hpfOn->load() > 0.5f;
+    const bool lpfOn = mp.lpfOn->load() > 0.5f;
+    const bool hpfSteep = sp.hpfSlope->load() > 0.5f;
+    const bool lpfSteep = mp.lpfSlope->load() > 0.5f;
+    const bool snap = sp.snap->load() > 0.5f;
+    const bool harm = sp.harm->load() > 0.5f;
+
+    for (int s = 0; s < n; s += subBlock)
+    {
+        const int len = juce::jmin (subBlock, n - s);
+
+        if (hpfOn) outerHpf.set (fs, outerHpfS.next (sp.hpfFreq->load()), true,  hpfSteep);
+        if (lpfOn) outerLpf.set (fs, outerLpfS.next (mp.lpfFreq->load()), false, lpfSteep);
+
+        for (int e = 0; e < Params::numBandEqs; ++e)
+        {
+            double f = sp.eqFreq[e]->load();
+            if (snap) f = snapToNote (f);
+
+            const double fs_ = noteFreqS[e].next ((float) f);
+            const double q   = noteQS[e].next (sp.eqQ[e]->load());
+            notes[e].update (fs_, q, noteGainS[e].next (sp.eqGain[e]->load()),
+                             sp.eqDyn[e]->load() > 0.5f, sp.eqThr[e]->load());
+
+            if (harm)
+            {
+                // the same move on the 2nd and 3rd harmonics, at 70% and 50% depth: this is the part
+                // of a bass note you actually hear on small speakers and headphones
+                const float g = notes[e].getAppliedGainDb();
+                harmonics[e][0].setCoeffs (makeBiquad (Shape::bell, fs, fs_ * 2.0, q, g * 0.7f));
+                harmonics[e][1].setCoeffs (makeBiquad (Shape::bell, fs, fs_ * 3.0, q, g * 0.5f));
+            }
+        }
+
+        for (int ch = 0; ch < chans; ++ch)
+        {
+            auto* x = io[ch] + s;
+            for (int i = 0; i < len; ++i)
+            {
+                float v = x[i];
+                if (hpfOn) v = outerHpf.process (ch, v);
+                if (lpfOn) v = outerLpf.process (ch, v);
+                for (int e = 0; e < Params::numBandEqs; ++e)
+                {
+                    v = notes[e].process (ch, v);
+                    if (harm) v = harmonics[e][1].process (ch, harmonics[e][0].process (ch, v));
+                }
+                x[i] = v;
+            }
+        }
+    }
+
+    if (! hpfOn) { outerHpf.reset(); outerHpfS.snap(); }
+    if (! lpfOn) { outerLpf.reset(); outerLpfS.snap(); }
+    if (! harm)  for (auto& h : harmonics) { h[0].reset(); h[1].reset(); }
+
+    for (int e = 0; e < Params::numBandEqs; ++e)
+        noteGainDb[e] = notes[e].getAppliedGainDb();
 }
 
 void SubStationAudioProcessor::processBand (Band& b, Params::Band which, int chans, int n)
@@ -402,11 +518,12 @@ void SubStationAudioProcessor::processBand (Band& b, Params::Band which, int cha
     float* const* d = b.buffer.getArrayOfWritePointers();
     const bool isSub = which == Params::sub;
 
-    const bool hpfOn  = p.hpfOn->load() > 0.5f;
-    const bool lpfOn  = p.lpfOn->load() > 0.5f;
+    // Band-local filters only: the sub HPF and mid LPF live in the full-band stage (processOuter).
+    const bool hpfOn  = ! isSub && p.hpfOn->load() > 0.5f;
+    const bool lpfOn  = isSub && p.lpfOn->load() > 0.5f;
     const bool hpfSteep = p.hpfSlope->load() > 0.5f;
     const bool lpfSteep = p.lpfSlope->load() > 0.5f;
-    const bool snap   = isSub && p.snap->load() > 0.5f;
+    const bool useEq  = ! isSub;   // sub notes also live in processOuter
 
     const bool compOn = p.compOn->load() > 0.5f;
     const bool isFet  = juce::roundToInt (p.compType->load()) == Params::fet;
@@ -432,17 +549,10 @@ void SubStationAudioProcessor::processBand (Band& b, Params::Band which, int cha
         if (hpfOn) b.hpf.set (fs, b.hpfS.next (p.hpfFreq->load()), true,  hpfSteep);
         if (lpfOn) b.lpf.set (fs, b.lpfS.next (p.lpfFreq->load()), false, lpfSteep);
 
-        for (int e = 0; e < Params::numBandEqs; ++e)
-        {
-            double f = p.eqFreq[e]->load();
-            if (snap) f = snapToNote (f);
-
-            const bool dyn = isSub && p.eqDyn[e]->load() > 0.5f;
-            const float thr = isSub ? p.eqThr[e]->load() : 0.0f;
-
-            b.eq[e].update (b.eqFreqS[e].next ((float) f), b.eqQS[e].next (p.eqQ[e]->load()),
-                            b.eqGainS[e].next (p.eqGain[e]->load()), dyn, thr);
-        }
+        if (useEq)
+            for (int e = 0; e < Params::numBandEqs; ++e)
+                b.eq[e].update (b.eqFreqS[e].next (p.eqFreq[e]->load()), b.eqQS[e].next (p.eqQ[e]->load()),
+                                b.eqGainS[e].next (p.eqGain[e]->load()), false, 0.0f);
 
         b.compMixS    += 0.35f * (compMixT - b.compMixS);
         b.compMakeupS += 0.35f * (compMakeupT - b.compMakeupS);
@@ -456,7 +566,7 @@ void SubStationAudioProcessor::processBand (Band& b, Params::Band which, int cha
                 float x = d[ch][i];
                 if (hpfOn) x = b.hpf.process (ch, x);
                 if (lpfOn) x = b.lpf.process (ch, x);
-                for (auto& e : b.eq) x = e.process (ch, x);
+                if (useEq) for (auto& e : b.eq) x = e.process (ch, x);
                 d[ch][i] = x;
                 detector = juce::jmax (detector, std::abs (x));
             }
@@ -485,10 +595,6 @@ void SubStationAudioProcessor::processBand (Band& b, Params::Band which, int cha
     if (! compOn) { b.opto.reset(); b.fet.reset(); }
 
     gainReductionDb[which] = maxGr;
-
-    if (isSub)
-        for (int e = 0; e < Params::numBandEqs; ++e)
-            noteGainDb[e] = b.eq[e].getAppliedGainDb();
 
     // ---------------------------------------------------------------- drive (oversampled)
     // Always run through the oversampler so latency never changes when Drive is toggled.

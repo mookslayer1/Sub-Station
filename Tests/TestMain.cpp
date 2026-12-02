@@ -189,6 +189,44 @@ int main()
         }
     }
 
+    // ---- regressions from real use (Dec 2026)
+    for (bool live : { true, false })
+    {
+        const juce::String mode = live ? "LIVE" : "STUDIO";
+
+        {   // defaults (sub HPF on at 30 Hz) must not dent the low-mids where the bands meet
+            auto p = std::make_unique<SubStationAudioProcessor>();
+            p->setPlayConfigDetails (2, 2, fs, block);
+            set (*p, Params::onAir, live ? 1.0f : 0.0f);
+            p->prepareToPlay (fs, block);
+            float worst = 0.0f;
+            for (double f : { 60.0, 80.0, 100.0, 120.0, 150.0, 200.0, 1000.0 })
+                worst = juce::jmax (worst, std::abs (sineGainDb (*p, f)));
+            check (worst < 0.2f, mode + ": default settings flat 60 Hz - 1 kHz (worst " + juce::String (worst, 2) + " dB)");
+        }
+
+        {   // the user's screenshot: a note just under a 105 Hz crossover must cut the whole note
+            auto p = make (live);
+            Params::BandIds s (Params::sub);
+            set (*p, Params::xover, 104.9f); set (*p, s.snap(), 0);
+            set (*p, s.eqFreq (1), 91.7f); set (*p, s.eqGain (1), -6.7f); set (*p, s.eqQ (1), 30.0f);
+            const float g = sineGainDb (*p, 91.7);
+            check (g < -6.0f, mode + ": note at 91.7 Hz near a 105 Hz crossover cuts fully (" + juce::String (g, 2) + " dB)");
+        }
+
+        {   // HARM carries the move up to the 2nd and 3rd harmonics
+            auto p = make (live);
+            Params::BandIds s (Params::sub);
+            set (*p, s.eqFreq (0), 41.2f); set (*p, s.eqGain (0), -12.0f); set (*p, s.eqQ (0), 12.0f);
+            const float h2off = sineGainDb (*p, 82.4);
+            set (*p, s.harm(), 1);
+            const float h2 = sineGainDb (*p, 82.4), h3 = sineGainDb (*p, 123.6), fund = sineGainDb (*p, 41.2);
+            check (h2off > -1.0f && h2 < -7.0f && h3 < -5.0f && fund < -11.0f,
+                   mode + ": HARM cuts E1 (" + juce::String (fund, 1) + ") plus 2nd (" + juce::String (h2, 1)
+                   + ") and 3rd (" + juce::String (h3, 1) + ") harmonics");
+        }
+    }
+
     // engine switch mid-stream must not blow up and must report the new latency
     {
         auto p = make (true);
@@ -213,11 +251,81 @@ int main()
                && b->apvts.getRawParameterValue (Params::onAir)->load() < 0.5f, "state save / restore");
     }
 
-    // editor builds and lays out
+    // ---- graph: the drawn curve must match what the engine really does
+    for (bool live : { true, false })
+    {
+        const juce::String mode = live ? "LIVE" : "STUDIO";
+        auto p = make (live);
+        Params::BandIds s (Params::sub), m (Params::mid);
+        set (*p, s.hpfOn(), 1); set (*p, s.eqFreq (0), 49.0f); set (*p, s.eqGain (0), -9.0f); set (*p, s.eqQ (0), 6.0f);
+        set (*p, s.harm(), 1);
+        set (*p, m.eqFreq (0), 800.0f); set (*p, m.eqGain (0), 6.0f);
+        set (*p, m.hpfOn(), 1); set (*p, m.hpfFreq(), 90.0f);
+        set (*p, s.level(), -3.0f);
+        set (*p, Params::masterGain (3), -4.0f);
+
+        std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+        auto* sed = dynamic_cast<SubStationAudioProcessorEditor*> (ed.get());
+        ed->setSize (SubStationAudioProcessorEditor::baseWidth, SubStationAudioProcessorEditor::baseHeight);
+        sed->tick();
+        auto& graph = sed->getGraph();
+
+        float worst = 0.0f; double worstF = 0;
+        for (double f : { 35.0, 49.0, 70.0, 98.0, 120.0, 147.0, 300.0, 800.0, 3000.0, 5000.0 })
+        {
+            const float drawn = graph.responseDb (f);
+            const float real  = sineGainDb (*p, f, 0.05f, 1.0);
+            if (std::abs (drawn - real) > worst) { worst = std::abs (drawn - real); worstF = f; }
+        }
+        check (worst < 0.35f, mode + ": graph curve matches the engine (worst " + juce::String (worst, 2) + " dB at " + juce::String (worstF) + " Hz)");
+
+        // dragging a node writes the parameters
+        int n1 = -1;
+        for (int i = 0; i < graph.numNodes(); ++i) if (graph.getNode (i).tag == "B2") n1 = i;
+        graph.moveNodeTo (n1, { graph.xForFreq (1500.0), graph.yForGain (-5.0f) });
+        const float f = p->apvts.getRawParameterValue (m.eqFreq (1))->load();
+        const float gn = p->apvts.getRawParameterValue (m.eqGain (1))->load();
+        check (std::abs (f - 1500.0f) < 15.0f && std::abs (gn + 5.0f) < 0.2f,
+               mode + ": dragging B2 sets " + juce::String (f, 0) + " Hz / " + juce::String (gn, 1) + " dB");
+        check (graph.nodeAt (graph.nodePosition (n1)) == n1, mode + ": node hit-testing finds B2 under the mouse");
+    }
+
+    // ---- analyser + peak note: play a low G (49 Hz) with some harmonics, then render the editor
     {
         auto p = make (true);
+        Params::BandIds s (Params::sub), m (Params::mid);
+        set (*p, s.hpfOn(), 1);
+        set (*p, s.eqFreq (1), 73.4f); set (*p, s.eqGain (1), -8.0f); set (*p, s.eqQ (1), 10.0f); set (*p, s.harm(), 1);
+        set (*p, m.lpfOn(), 1);
+        set (*p, m.eqFreq (0), 900.0f); set (*p, m.eqGain (0), 5.0f); set (*p, m.eqQ (0), 1.4f);
+        set (*p, Params::masterGain (0), 2.5f); set (*p, Params::masterLowShelf, 1);
+
+        juce::AudioBuffer<float> buf (2, block);
+        juce::MidiBuffer midi;
+        juce::Random rng (7);
+        double ph = 0.0;
+        for (int pos = 0; pos < (int) fs; pos += block)
+        {
+            for (int i = 0; i < block; ++i)
+            {
+                double x = 0.0;
+                for (int h = 1; h <= 12; ++h) x += std::sin (ph * h) * 0.3 / std::pow (h, 1.1);
+                x += (rng.nextFloat() - 0.5f) * 0.002;
+                ph += 2.0 * juce::MathConstants<double>::pi * 49.0 / fs;
+                buf.setSample (0, i, (float) x); buf.setSample (1, i, (float) x);
+            }
+            p->processBlock (buf, midi);
+        }
+
         std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+        auto* sed = dynamic_cast<SubStationAudioProcessorEditor*> (ed.get());
         ed->setSize (SubStationAudioProcessorEditor::baseWidth, SubStationAudioProcessorEditor::baseHeight);
+        for (int i = 0; i < 12; ++i) sed->tick();
+
+        check (! sed->getGraph().getTotalCurve().isEmpty(), "graph has an EQ curve to draw");
+        const float peak = sed->getGraph().getPeakFrequency();
+        check (std::abs (peak - 49.0f) < 1.0f, "peak note readout finds G1 (" + juce::String (peak, 2) + " Hz)");
+
         juce::Image img (juce::Image::ARGB, ed->getWidth(), ed->getHeight(), true);
         juce::Graphics g (img);
         ed->paintEntireComponent (g, true);

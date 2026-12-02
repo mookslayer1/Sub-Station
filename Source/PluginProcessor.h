@@ -45,12 +45,19 @@ public:
     std::atomic<float> latencyMs { 0.0f };
     std::atomic<float> noteGainDb[Params::numBandEqs] {};   // live gain of the sub notes (dynamic mode)
 
+    // ---- analyser taps (mono, pre = after input gain, post = output), read by the graph
+    static constexpr int scopeSize = 16384;
+    /** Copies the most recent `num` samples (num <= scopeSize) of the pre or post tap. */
+    void copyScope (bool post, float* dest, int num) const noexcept;
+    double getCurrentSampleRate() const noexcept { return fs; }
+    bool isLiveMode() const noexcept { return liveMode; }
+
 private:
     struct BandParams
     {
         std::atomic<float> *hpfOn, *hpfFreq, *hpfSlope, *lpfOn, *lpfFreq, *lpfSlope;
         std::atomic<float> *eqFreq[Params::numBandEqs], *eqGain[Params::numBandEqs], *eqQ[Params::numBandEqs];
-        std::atomic<float> *eqDyn[Params::numBandEqs] {}, *eqThr[Params::numBandEqs] {}, *snap = nullptr;
+        std::atomic<float> *eqDyn[Params::numBandEqs] {}, *eqThr[Params::numBandEqs] {}, *snap = nullptr, *harm = nullptr;
         std::atomic<float> *compOn, *compType, *compAmount, *compGain, *compAttack, *compRelease, *compRatio, *compLimit, *compMix;
         std::atomic<float> *satOn, *satType, *satDrive, *satMix;
         std::atomic<float> *level, *polarity, *solo, *mute;
@@ -93,7 +100,9 @@ private:
     void resetDsp();
     void updateLatency();
     void processChunk (float* const* io, int numChannels, int numSamples);
+    void processOuter (float* const* io, int numChannels, int numSamples);
     void processBand (Band&, Params::Band, int numChannels, int numSamples);
+    void captureScope (float* dest, float* const* io, int numChannels, int numSamples) noexcept;
     void loadCrossoverKernel (float fc);
 
     Band bands[Params::numBands];
@@ -117,6 +126,16 @@ private:
     std::atomic<float> loadedXover { 0.0f };
     juce::AudioBuffer<float> delayLine;
     int delayWrite = 0, firLatency = 0;
+
+    // full-band stage in front of the crossover: sub HPF, mid LPF, the two notes (+ harmonics)
+    sjam::PassFilter outerHpf, outerLpf;
+    Smoothed outerHpfS, outerLpfS;
+    sjam::DynamicBell notes[Params::numBandEqs];
+    sjam::Biquad harmonics[Params::numBandEqs][2];
+    Smoothed noteFreqS[Params::numBandEqs], noteGainS[Params::numBandEqs], noteQS[Params::numBandEqs];
+
+    float scopePre[scopeSize] {}, scopePost[scopeSize] {};
+    std::atomic<int> scopeWrite { 0 };
 
     sjam::Biquad master[Params::numMasterBands];
     Smoothed masterFreqS[Params::numMasterBands], masterGainS[Params::numMasterBands], masterQS[Params::numMasterBands];

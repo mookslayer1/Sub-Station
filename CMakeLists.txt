@@ -39,7 +39,8 @@ option(SJAM_BUILD_PLUGIN "Build the plug-in" ON)
 set(SJAM_SOURCES
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/Parameters.cpp)
+    Source/Parameters.cpp
+    Source/Graph.cpp)
 
 set(SJAM_DEFINES
     JUCE_WEB_BROWSER=0

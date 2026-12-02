@@ -21,8 +21,9 @@ namespace Params
 
         juce::String hz (float v, int)
         {
-            return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz"
-                                : juce::String (v, v < 100.0f ? 1 : 0) + " Hz";
+            if (v >= 1000.0f) return juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz";
+            if (v >= 100.0f)  return juce::String (juce::roundToInt (v)) + " Hz";   // String (float, 0) doesn't round
+            return juce::String (v, 1) + " Hz";
         }
 
         juce::String hzWithNote (float v, int n)
@@ -83,7 +84,10 @@ namespace Params
             }
 
             if (isSub)
+            {
                 l.add (std::make_unique<Bool> (pid (ids.snap()), n + "Note Snap", true));
+                l.add (std::make_unique<Bool> (pid (ids.harm()), n + "Note Harmonics", false));
+            }
 
             // ---- compressor
             l.add (std::make_unique<Bool>   (pid (ids.compOn()),   n + "Comp On", false));

@@ -54,6 +54,7 @@ namespace Params
         juce::String eqDyn  (int i) const { return eq (i, "dyn"); }   // sub only
         juce::String eqThr  (int i) const { return eq (i, "thr"); }   // sub only
         juce::String snap()         const { return id ("snap"); }     // sub only
+        juce::String harm()         const { return id ("harm"); }     // sub only
 
         juce::String compOn()      const { return id ("comp_on"); }
         juce::String compType()    const { return id ("comp_type"); }

@@ -10,11 +10,31 @@ Sub Station puts a classic desk trick into one plug-in: bring the bass DI up on 
 
 ```
 Input
+  └─ Full band: Sub HPF → Mid LPF → 2 tight NOTES (snap-to-pitch, optional dynamic, optional harmonics)
   └─ Crossover (24 dB/oct Linkwitz-Riley, 60–250 Hz)
-       ├─ SUB:  HPF / LPF → 2 tight NOTES (snap-to-pitch, optional dynamic) → COMP (Opto/FET) → DRIVE (Sat/Clip) → Level, Ø, Solo, Mute
-       └─ MID:  HPF / LPF → 2 OVERTONE bells                                  → COMP (Opto/FET) → DRIVE (Sat/Clip) → Level, Ø, Solo, Mute
+       ├─ SUB:  LPF                 → COMP (Opto/FET) → DRIVE (Sat/Clip) → Level, Ø, Solo, Mute
+       └─ MID:  HPF → 2 OVERTONE bells → COMP (Opto/FET) → DRIVE (Sat/Clip) → Level, Ø, Solo, Mute
   └─ Sum → 4-band MASTER EQ (bands 1 & 4 switchable to shelves) → Output
 ```
+
+The notes, the sub HPF and the mid LPF sit in front of the crossover. A note near the crossover therefore
+gets cut as a whole note, not just the half of it that lands in the sub band. Because the HPF and LPF act on
+both bands equally, the bands still sum flat.
+
+## The graph
+
+The graph shows the whole strip at a glance:
+
+- **Live spectrum:** the output is filled, amber below the crossover and teal above it. The input is shown as a faint line behind it.
+- **The actual EQ curve:** the white line is the strip's total response, and the dashed lines show the sub and mid paths. Tests check it against the audio engine to within 0.1 dB in both engines.
+- **Drag any handle:** N1/N2 are the notes, B1/B2 the overtone bells and 1–4 the master EQ. The triangles are the HPF/LPF filters, and the X tab at the top moves the crossover.
+  - The **mouse wheel** changes Q.
+  - **Shift-drag** changes gain only.
+  - **Double-click** resets the gain.
+  - **Hover** for a readout.
+- **Dynamic notes:** a dynamic note's handle moves live as it acts, with a ghost marking where it's set.
+- **Peak note:** a tuner-style readout of the strongest bass fundamental, showing note name, Hz and cents.
+- **Open-string markers:** B0, E1, A1, D2 and G2 are marked along the top.
 
 ## The ON AIR lamp
 
@@ -35,6 +55,7 @@ The current latency is shown under the lamp. Switching modes clears the processi
 
 **Notes (sub):** two very narrow bells (Q 1–30, −24/+12 dB) for single notes that jump out or vanish. The frequency readout shows the note name (e.g. `41.2 Hz E1`).
 - **SNAP** locks both notes to the nearest equal-tempered pitch (A = 440 Hz).
+- **HARM** applies the same move to each note's 2nd and 3rd harmonics, at 70% and 50% depth. The fundamental of a low E is mostly felt rather than heard; its harmonics are the part you actually hear on headphones and small speakers.
 - **DYN** makes a note dynamic: the cut only happens when that note rings above **THRESH**, and the full cut is reached 6 dB over. The live gain is shown under the button.
 
 **Overtones (mid):** two musical bells (150 Hz–6 kHz, ±15 dB, Q 0.3–5).
@@ -90,6 +111,7 @@ Source/
   Parameters.*                 All parameters
   PluginProcessor.*            Engine
   PluginEditor.*               UI, including the ON AIR lamp
+  Graph.*                      Spectrum, EQ curve, draggable handles, peak-note readout
 Tests/TestMain.cpp             Offline test runner
 ```
 
