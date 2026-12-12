@@ -1,5 +1,20 @@
 #include "PluginEditor.h"
 
+// ---------------------------------------------------------------------------
+// Version shown in the window, taken from the project VERSION in CMakeLists.txt,
+// so it can never go out of date (e.g. "1.6.0" is shown as "v1.6").
+#ifndef JucePlugin_VersionString
+ #define JucePlugin_VersionString "0.0.0"
+#endif
+static juce::String sjamVersionText()
+{
+    auto v = juce::String (JucePlugin_VersionString);
+    if (v.retainCharacters (".").length() == 2 && v.endsWith (".0"))
+        v = v.dropLastCharacters (2);
+    return "v" + v;
+}
+
+
 namespace ui
 {
     juce::Font font (float height, bool bold)
@@ -637,7 +652,7 @@ void SubStationAudioProcessorEditor::Content::paint (juce::Graphics& g)
     g.drawText ("SUB STATION", header.removeFromTop (44), juce::Justification::bottomLeft);
     g.setColour (ui::colours::dimText);
     g.setFont (ui::font (11.5f, true).withExtraKerningFactor (0.2f));
-    g.drawText ("SJAM AUDIO  -  TWO-BAND BASS STRIP", header.removeFromTop (20), juce::Justification::centredLeft);
+    g.drawText ("SJAM AUDIO  -  TWO-BAND BASS STRIP  -  " + sjamVersionText(), header.removeFromTop (20), juce::Justification::centredLeft);
 
     // a hairline under the header
     g.setColour (ui::colours::panelEdge);
