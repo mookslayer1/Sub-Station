@@ -625,6 +625,7 @@ namespace ui
 SubStationAudioProcessorEditor::Content::Content (SubStationAudioProcessor& p)
     : graph (p),
       proc (p),
+      presetBar (p, "Sub Station"),
       input     (p.apvts, Params::inGain,  "INPUT",     ui::colours::master, true),
       crossover (p.apvts, Params::xover,   "CROSSOVER", ui::colours::sub),
       output    (p.apvts, Params::outGain, "OUTPUT",    ui::colours::master, true),
@@ -633,6 +634,7 @@ SubStationAudioProcessorEditor::Content::Content (SubStationAudioProcessor& p)
       midStrip  (p.apvts, Params::mid),
       master    (p.apvts)
 {
+    addAndMakeVisible (presetBar);
     for (auto* c : std::initializer_list<juce::Component*> { &graph, &input, &crossover, &output, &onAir, &latency, &subStrip, &midStrip, &master })
         addAndMakeVisible (c);
 
@@ -663,6 +665,12 @@ void SubStationAudioProcessorEditor::Content::resized()
 {
     auto r = getLocalBounds();
     auto header = r.removeFromTop (92);
+
+    // presets: their own row just under the header line
+    {
+        auto row = r.removeFromTop (36).reduced (12, 0).withTrimmedTop (7);
+        presetBar.setBounds (row.removeFromLeft (380));
+    }
 
     auto lamp = header.removeFromRight (250).reduced (10, 0);
     onAir.setBounds (lamp.removeFromTop (70).withSizeKeepingCentre (220, 70));

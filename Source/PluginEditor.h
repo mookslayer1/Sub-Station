@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "SjamPresetBar.h"
 #include "Graph.h"
 
 namespace ui
@@ -200,7 +201,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int baseWidth = 1240, baseHeight = 988;
+    static constexpr int baseWidth = 1240, baseHeight = 1024;
 
     /** Runs one UI refresh (meters, analyser, curves) - the timer does this 30x a second. */
     void tick() { content.refresh(); }
@@ -220,6 +221,7 @@ private:
         ui::Graph graph;
     private:
         SubStationAudioProcessor& proc;
+        sjam::PresetBar presetBar;
         ui::Knob input, crossover, output;
         ui::OnAirButton onAir;
         juce::Label latency;

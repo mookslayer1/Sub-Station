@@ -26,7 +26,7 @@ jobs:
         run: |
           set -e
           ART="build/SubStation_artefacts/Release"
-          VERSION="1.2.0"
+          VERSION="1.3.0"
           rm -rf pkgroot pkgscripts dmg && mkdir -p pkgroot/Library/Audio/Plug-Ins/VST3 pkgroot/Library/Audio/Plug-Ins/Components pkgscripts dmg
 
           # Plugins go into the system-wide plug-in folders
@@ -47,11 +47,11 @@ jobs:
             --identifier com.sjamaudio.substation --version "$VERSION" --install-location / SubStation-component.pkg
           productbuild --package SubStation-component.pkg "dmg/Install Sub Station.pkg"
 
-          hdiutil create -volname "Sub Station" -srcfolder dmg -fs HFS+ -format UDZO -ov "Sub-Station-v1.2.dmg"
+          hdiutil create -volname "Sub Station" -srcfolder dmg -fs HFS+ -format UDZO -ov "Sub-Station-v1.3.dmg"
 
       - name: Upload DMG
         uses: actions/upload-artifact@v4
         with:
-          name: Sub-Station-v1.2-macOS
-          path: Sub-Station-v1.2.dmg
+          name: Sub-Station-v1.3-macOS
+          path: Sub-Station-v1.3.dmg
           if-no-files-found: error
