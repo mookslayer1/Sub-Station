@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <complex>
 #include "PluginProcessor.h"
+#include "SjamKeyNudge.h"
 
 namespace ui
 {
@@ -11,11 +12,14 @@ namespace ui
         readout, and draggable handles for every frequency-based control.
 
         Drag a node: frequency (and gain where it has one). Mouse wheel: Q.
-        Double-click: reset gain. Hover: readout. */
-    class Graph : public juce::Component
+        Double-click: reset gain. Hover: readout.
+        Click a node, then Up / Down: its gain (or frequency, for nodes without gain). */
+    class Graph : public juce::Component, public sjam::KeyNudgeTarget
     {
     public:
         explicit Graph (SubStationAudioProcessor&);
+
+        juce::RangedAudioParameter* getNudgeParameter() override;
 
         /** Pull the latest audio, run the analyser, rebuild curves. Call ~30x a second. */
         void refresh();
@@ -92,6 +96,7 @@ namespace ui
 
         juce::Rectangle<float> plot;
         int hovered = -1, dragging = -1;
+        int selected = -1;   // last node clicked: the one the arrow keys move
         juce::Array<juce::RangedAudioParameter*> gestureParams;
     };
 }

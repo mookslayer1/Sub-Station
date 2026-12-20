@@ -213,11 +213,19 @@ namespace ui
     {
         dragging = nodeAt (e.position);
         hovered = dragging;
+        selected = dragging;
         if (dragging >= 0)
         {
             beginGesture (dragging);
             moveNodeTo (dragging, e.position);
         }
+    }
+
+    juce::RangedAudioParameter* Graph::getNudgeParameter()
+    {
+        if (selected < 0 || selected >= numNodes()) return nullptr;
+        const auto& n = nodes[(size_t) selected];
+        return state.getParameter (n.gainId.isNotEmpty() ? n.gainId : n.freqId);
     }
 
     void Graph::mouseDrag (const juce::MouseEvent& e)
@@ -579,7 +587,7 @@ namespace ui
             if (! enabled && n.kind != Kind::master) continue;
 
             const auto pos = nodePosition (i);
-            const bool hot = i == hovered || i == dragging;
+            const bool hot = i == hovered || i == dragging || i == selected;
             const auto col = enabled ? n.colour : n.colour.withAlpha (0.35f);
 
             if (n.kind == Kind::xover)
@@ -662,6 +670,8 @@ namespace ui
 
         if (hovered >= 0)
             drawReadout (g, hovered);
+        else if (selected >= 0)
+            drawReadout (g, selected);
     }
 
     void Graph::drawReadout (juce::Graphics& g, int index)

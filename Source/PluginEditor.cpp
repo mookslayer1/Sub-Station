@@ -720,6 +720,8 @@ SubStationAudioProcessorEditor::SubStationAudioProcessorEditor (SubStationAudioP
 
     setSize (baseWidth * 8 / 10, baseHeight * 8 / 10);
     startTimerHz (30);
+
+    keyNudge.attachTo (*this);
 }
 
 SubStationAudioProcessorEditor::~SubStationAudioProcessorEditor()

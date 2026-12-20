@@ -116,3 +116,7 @@ Tests/TestMain.cpp             Offline test runner
 ```
 
 LA-2A and 1176 are trademarks of their respective owners. They're mentioned only to describe the style of compression being modelled.
+
+## Keyboard control
+
+Click any knob or slider, then use **Up / Down** to nudge it: 1% of its travel per press, **Shift** for fine (0.1%), **Cmd** for coarse (10%). Hold the key to keep it moving, and press **Esc** to let go. A run of presses records as one automation move. The graph works the same way: click a node, then Up / Down moves its gain (or its frequency, for nodes without gain).

@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "SjamKeyNudge.h"
 #include "SjamPresetBar.h"
 #include "Graph.h"
 
@@ -233,6 +234,9 @@ private:
     ui::LookAndFeel lnf;
     Content content;
     juce::TooltipWindow tooltips { this, 600 };
+
+    // Click a control, then Up / Down nudges it (see SjamKeyNudge.h). Keep this member last.
+    sjam::KeyNudge keyNudge;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SubStationAudioProcessorEditor)
 };
