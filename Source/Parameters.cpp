@@ -55,12 +55,12 @@ namespace Params
             l.add (std::make_unique<Bool> (pid (ids.hpfOn()), n + "HPF On", isSub));
             addFloat (l, ids.hpfFreq(), n + "HPF Freq", isSub ? logRange (15.0f, 150.0f) : logRange (40.0f, 1000.0f),
                       isSub ? 30.0f : 100.0f, hz);
-            l.add (std::make_unique<Choice> (pid (ids.hpfSlope()), n + "HPF Slope", slopeNames, 1));
+            l.add (std::make_unique<Choice> (pid (ids.hpfSlope()), n + "HPF Slope", slopeNames, defaultSlope));
 
             l.add (std::make_unique<Bool> (pid (ids.lpfOn()), n + "LPF On", ! isSub));
             addFloat (l, ids.lpfFreq(), n + "LPF Freq", isSub ? logRange (40.0f, 500.0f) : logRange (1000.0f, 20000.0f),
                       isSub ? 400.0f : 8000.0f, hz);
-            l.add (std::make_unique<Choice> (pid (ids.lpfSlope()), n + "LPF Slope", slopeNames, 1));
+            l.add (std::make_unique<Choice> (pid (ids.lpfSlope()), n + "LPF Slope", slopeNames, defaultSlope));
 
             // ---- EQ: two tight notes in the sub, two musical bells in the mids
             for (int i = 0; i < numBandEqs; ++i)

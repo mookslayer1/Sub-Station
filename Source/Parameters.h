@@ -31,7 +31,11 @@ namespace Params
     inline const juce::StringArray compTypeNames { "OPTO", "FET" };
     inline const juce::StringArray satTypeNames  { "SAT", "CLIP" };
     inline const juce::StringArray ratioNames    { "4", "8", "12", "20", "ALL" };
-    inline const juce::StringArray slopeNames    { "12", "24" };
+    // Filter slopes in dB/oct, and the Butterworth order each one uses (6 dB/oct per order).
+    inline const juce::StringArray slopeNames    { "6", "12", "18", "24", "48", "72" };
+    inline constexpr int slopeOrders[]           { 1, 2, 3, 4, 8, 12 };
+    inline constexpr int defaultSlope = 3;   // 24 dB/oct
+    inline int slopeOrder (float choice) { return slopeOrders[juce::jlimit (0, 5, juce::roundToInt (choice))]; }
 
     /** All parameter IDs for one band ("sub_..." or "mid_..."). */
     struct BandIds

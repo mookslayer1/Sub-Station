@@ -187,6 +187,20 @@ int main()
             const float g = sineGainDb (*p, 1200.0);
             check (std::abs (g - 12.0f) < 0.5f, mode + ": master EQ band 3 +12 dB at 1.2 kHz (" + juce::String (g, 2) + " dB)");
         }
+
+        // ---- mid LPF slopes: an octave above a 2 kHz cutoff, each slope's own Butterworth figure
+        for (int i = 0; i < 6; ++i)
+        {
+            auto p = make (live);
+            Params::BandIds m (Params::mid);
+            set (*p, m.lpfOn(), 1); set (*p, m.lpfFreq(), 2000.0f); set (*p, m.lpfSlope(), (float) i);
+            const float g = sineGainDb (*p, 4000.0, 0.1f);
+            const double expect = -10.0 * std::log10 (1.0 + std::pow (2.0, 2.0 * Params::slopeOrders[i]));
+            // a digital low pass falls a little faster than the analogue formula towards the top of
+            // the band (extra ~2.5% in dB at 4 kHz / 48 kHz), so allow 4% or 1 dB
+            check (std::abs (g - expect) < juce::jmax (1.0, 0.04 * std::abs (expect)), mode + ": mid LPF " + Params::slopeNames[i] + " dB/oct is " + juce::String (g, 1)
+                   + " dB an octave above (expect " + juce::String (expect, 1) + ")");
+        }
     }
 
     // ---- regressions from real use (Dec 2026)
@@ -251,6 +265,31 @@ int main()
                && b->apvts.getRawParameterValue (Params::onAir)->load() < 0.5f, "state save / restore");
     }
 
+    // old sessions (two slopes: 0 = 12, 1 = 24) load at the same slopes in the 6-step list
+    {
+        auto a = make (true);
+        Params::BandIds sb (Params::sub), md (Params::mid);
+        auto xml = a->apvts.copyState().createXml();          // no "slopeSteps" marker = an old session
+        for (auto* e : xml->getChildIterator())
+        {
+            if (e->getStringAttribute ("id") == sb.hpfSlope()) e->setAttribute ("value", 0.0);   // was 12
+            if (e->getStringAttribute ("id") == md.lpfSlope()) e->setAttribute ("value", 1.0);   // was 24
+        }
+        juce::MemoryBlock mb;
+        juce::AudioProcessor::copyXmlToBinary (*xml, mb);
+        auto b = make (true);
+        b->setStateInformation (mb.getData(), (int) mb.getSize());
+        const int h = Params::slopeOrder (b->apvts.getRawParameterValue (sb.hpfSlope())->load());
+        const int l = Params::slopeOrder (b->apvts.getRawParameterValue (md.lpfSlope())->load());
+        check (h == 2 && l == 4, "old sessions keep their slopes (12 -> " + juce::String (h * 6) + ", 24 -> " + juce::String (l * 6) + " dB/oct)");
+
+        juce::MemoryBlock mb2;                                // and a new session isn't converted again
+        b->getStateInformation (mb2);
+        auto c = make (true);
+        c->setStateInformation (mb2.getData(), (int) mb2.getSize());
+        check (Params::slopeOrder (c->apvts.getRawParameterValue (md.lpfSlope())->load()) == 4, "new sessions load their slopes unchanged");
+    }
+
     // ---- graph: the drawn curve must match what the engine really does
     for (bool live : { true, false })
     {
@@ -260,7 +299,7 @@ int main()
         set (*p, s.hpfOn(), 1); set (*p, s.eqFreq (0), 49.0f); set (*p, s.eqGain (0), -9.0f); set (*p, s.eqQ (0), 6.0f);
         set (*p, s.harm(), 1);
         set (*p, m.eqFreq (0), 800.0f); set (*p, m.eqGain (0), 6.0f);
-        set (*p, m.hpfOn(), 1); set (*p, m.hpfFreq(), 90.0f);
+        set (*p, m.hpfOn(), 1); set (*p, m.hpfFreq(), 90.0f); set (*p, m.hpfSlope(), 5.0f);   // 72 dB/oct
         set (*p, s.level(), -3.0f);
         set (*p, Params::masterGain (3), -4.0f);
 

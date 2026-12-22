@@ -150,7 +150,7 @@ namespace ui
 
         Toggle *hpfOn = nullptr, *lpfOn = nullptr;
         Knob *hpfFreq = nullptr, *lpfFreq = nullptr;
-        Segmented *hpfSlope = nullptr, *lpfSlope = nullptr;
+        Knob *hpfSlope = nullptr, *lpfSlope = nullptr;
 
         Knob *eqFreq[Params::numBandEqs] {}, *eqGain[Params::numBandEqs] {}, *eqQ[Params::numBandEqs] {}, *eqThr[Params::numBandEqs] {};
         Toggle *eqDyn[Params::numBandEqs] {}, *snap = nullptr, *harm = nullptr;

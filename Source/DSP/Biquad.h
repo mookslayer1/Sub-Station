@@ -105,37 +105,55 @@ namespace sjam
         double z1[maxChannels] {}, z2[maxChannels] {};
     };
 
-    /** High or low pass at 12 or 24 dB/oct (Butterworth). */
+    /** First-order (6 dB/oct) low or high pass, as a biquad with b2 = a2 = 0. */
+    inline BiquadCoeffs makeFirstOrder (bool highPass, double fs, double freq)
+    {
+        freq = std::clamp (freq, 5.0, fs * 0.49);
+        const double k = std::tan (3.14159265358979323846 * freq / fs);
+        const double a1 = (k - 1.0) / (k + 1.0);
+        if (highPass) { const double b0 = 1.0 / (k + 1.0); return { b0, -b0, 0.0, a1, 0.0 }; }
+        const double b0 = k / (k + 1.0);
+        return { b0, b0, 0.0, a1, 0.0 };
+    }
+
+    /** The sections of a Butterworth high / low pass of order 1-12 (6 dB/oct per order).
+        Second-order sections with the Butterworth Qs, plus a first-order one if the order is odd.
+        Butterworth stays -3 dB at the cutoff whatever the slope. Used by the audio and the graph. */
+    inline int butterworthSections (BiquadCoeffs* out, int order, double fs, double freq, bool highPass)
+    {
+        order = std::clamp (order, 1, 12);
+        const auto shape = highPass ? Shape::highPass : Shape::lowPass;
+        int n = 0;
+        for (int k = 0; k < order / 2; ++k)
+            out[n++] = makeBiquad (shape, fs, freq, 1.0 / (2.0 * std::sin ((2.0 * k + 1.0) * 3.14159265358979323846 / (2.0 * order))));
+        if (order % 2) out[n++] = makeFirstOrder (highPass, fs, freq);
+        return n;
+    }
+
+    /** High or low pass, 6 to 72 dB/oct (Butterworth, order 1-12). */
     class PassFilter
     {
     public:
-        void set (double fs, double freq, bool highPass, bool steep) noexcept
+        void set (double fs, double freq, bool highPass, int order) noexcept
         {
-            const auto shape = highPass ? Shape::highPass : Shape::lowPass;
-            fourPole = steep;
-
-            if (steep)
-            {
-                s1.setCoeffs (makeBiquad (shape, fs, freq, 0.54119610));
-                s2.setCoeffs (makeBiquad (shape, fs, freq, 1.30656296));
-            }
-            else
-            {
-                s1.setCoeffs (makeBiquad (shape, fs, freq, 0.70710678));
-            }
+            order = std::clamp (order, 1, 12);
+            if (order != lastOrder) { reset(); lastOrder = order; }   // new sections start clean
+            BiquadCoeffs c[7];
+            sections = butterworthSections (c, order, fs, freq, highPass);
+            for (int k = 0; k < sections; ++k) s[k].setCoeffs (c[k]);
         }
 
-        void reset() noexcept { s1.reset(); s2.reset(); }
+        void reset() noexcept { for (auto& b : s) b.reset(); }
 
         inline float process (int ch, float x) noexcept
         {
-            x = s1.process (ch, x);
-            return fourPole ? s2.process (ch, x) : x;
+            for (int k = 0; k < sections; ++k) x = s[k].process (ch, x);
+            return x;
         }
 
     private:
-        Biquad s1, s2;
-        bool fourPole = true;
+        Biquad s[7];
+        int sections = 2, lastOrder = 4;
     };
 
     /** One-pole DC blocker. */

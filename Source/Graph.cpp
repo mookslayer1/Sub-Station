@@ -14,18 +14,11 @@ namespace ui
             return (c.b0 + c.b1 * z1 + c.b2 * z2) / (1.0 + c.a1 * z1 + c.a2 * z2);
         }
 
-        void addPass (std::vector<BiquadCoeffs>& v, double fs, double f, bool high, bool steep)
+        void addPass (std::vector<BiquadCoeffs>& v, double fs, double f, bool high, int order)
         {
-            const auto shape = high ? Shape::highPass : Shape::lowPass;
-            if (steep)
-            {
-                v.push_back (makeBiquad (shape, fs, f, 0.54119610));
-                v.push_back (makeBiquad (shape, fs, f, 1.30656296));
-            }
-            else
-            {
-                v.push_back (makeBiquad (shape, fs, f, 0.70710678));
-            }
+            BiquadCoeffs c[7];
+            const int n = butterworthSections (c, order, fs, f, high);
+            v.insert (v.end(), c, c + n);
         }
 
         juce::String freqText (double f)
@@ -356,8 +349,8 @@ namespace ui
         const Params::BandIds sub (Params::sub), mid (Params::mid);
         outer.clear(); subOnly.clear(); midOnly.clear(); masterEq.clear();
 
-        if (param (sub.hpfOn()) > 0.5f) addPass (outer, sampleRate, param (sub.hpfFreq()), true,  param (sub.hpfSlope()) > 0.5f);
-        if (param (mid.lpfOn()) > 0.5f) addPass (outer, sampleRate, param (mid.lpfFreq()), false, param (mid.lpfSlope()) > 0.5f);
+        if (param (sub.hpfOn()) > 0.5f) addPass (outer, sampleRate, param (sub.hpfFreq()), true,  Params::slopeOrder (param (sub.hpfSlope())));
+        if (param (mid.lpfOn()) > 0.5f) addPass (outer, sampleRate, param (mid.lpfFreq()), false, Params::slopeOrder (param (mid.lpfSlope())));
 
         const bool harm = param (sub.harm()) > 0.5f;
         for (int i = 0; i < Params::numBandEqs; ++i)
@@ -375,8 +368,8 @@ namespace ui
             midOnly.push_back (makeBiquad (Shape::bell, sampleRate, param (mid.eqFreq (i)), param (mid.eqQ (i)), param (mid.eqGain (i))));
         }
 
-        if (param (sub.lpfOn()) > 0.5f) addPass (subOnly, sampleRate, param (sub.lpfFreq()), false, param (sub.lpfSlope()) > 0.5f);
-        if (param (mid.hpfOn()) > 0.5f) addPass (midOnly, sampleRate, param (mid.hpfFreq()), true,  param (mid.hpfSlope()) > 0.5f);
+        if (param (sub.lpfOn()) > 0.5f) addPass (subOnly, sampleRate, param (sub.lpfFreq()), false, Params::slopeOrder (param (sub.lpfSlope())));
+        if (param (mid.hpfOn()) > 0.5f) addPass (midOnly, sampleRate, param (mid.hpfFreq()), true,  Params::slopeOrder (param (mid.hpfSlope())));
 
         if (param (Params::masterOn) > 0.5f)
         {

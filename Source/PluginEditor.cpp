@@ -353,10 +353,10 @@ namespace ui
         // filters
         hpfOn    = &make<Toggle> (filters, s, ids.hpfOn(), "HPF", accent);
         hpfFreq  = &make<Knob> (filters, s, ids.hpfFreq(), "FREQ", accent);
-        hpfSlope = &make<Segmented> (filters, s, ids.hpfSlope(), Params::slopeNames, accent);
+        hpfSlope = &make<Knob> (filters, s, ids.hpfSlope(), "dB/OCT", accent);   // stepped: 6 12 18 24 48 72
         lpfOn    = &make<Toggle> (filters, s, ids.lpfOn(), "LPF", accent);
         lpfFreq  = &make<Knob> (filters, s, ids.lpfFreq(), "FREQ", accent);
-        lpfSlope = &make<Segmented> (filters, s, ids.lpfSlope(), Params::slopeNames, accent);
+        lpfSlope = &make<Knob> (filters, s, ids.lpfSlope(), "dB/OCT", accent);
 
         // EQ
         for (int i = 0; i < Params::numBandEqs; ++i)
@@ -442,13 +442,13 @@ namespace ui
         {
             auto c = filters.content();
             int h; rows (c, h);
-            auto layoutRow = [&] (juce::Rectangle<int> row, Toggle* t, Knob* k, Segmented* sg)
+            auto layoutRow = [&] (juce::Rectangle<int> row, Toggle* t, Knob* k, Knob* sg)
             {
                 t->setBounds (row.removeFromLeft (44).withSizeKeepingCentre (44, 22));
                 row.removeFromLeft (4);
                 k->setBounds (row.removeFromLeft (knobW + 10).withSizeKeepingCentre (knobW + 10, knobH));
                 row.removeFromLeft (4);
-                sg->setBounds (row.withSizeKeepingCentre (row.getWidth(), 20));
+                sg->setBounds (row.withSizeKeepingCentre (row.getWidth(), knobH));
             };
             layoutRow (c.removeFromTop (h), hpfOn, hpfFreq, hpfSlope);
             layoutRow (c, lpfOn, lpfFreq, lpfSlope);
@@ -547,6 +547,8 @@ namespace ui
 
         hpfFreq->setEnabled (paramValue (state, ids.hpfOn()) > 0.5f);
         lpfFreq->setEnabled (paramValue (state, ids.lpfOn()) > 0.5f);
+        hpfSlope->setEnabled (paramValue (state, ids.hpfOn()) > 0.5f);
+        lpfSlope->setEnabled (paramValue (state, ids.lpfOn()) > 0.5f);
 
         if (which == Params::sub)
         {

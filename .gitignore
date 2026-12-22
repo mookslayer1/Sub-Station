@@ -1,9 +1,9 @@
-build/
-build-*/
-cmake-build-*/
-.vs/
-.vscode/
-.idea/
 *.xcodeproj/
 .DS_Store
+.idea/
+.vs/
+.vscode/
+build-*/
+build/
+cmake-build-*/
 editor.png

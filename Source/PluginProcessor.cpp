@@ -454,8 +454,8 @@ void SubStationAudioProcessor::processOuter (float* const* io, int chans, int n)
 
     const bool hpfOn = sp.hpfOn->load() > 0.5f;
     const bool lpfOn = mp.lpfOn->load() > 0.5f;
-    const bool hpfSteep = sp.hpfSlope->load() > 0.5f;
-    const bool lpfSteep = mp.lpfSlope->load() > 0.5f;
+    const int hpfOrder = Params::slopeOrder (sp.hpfSlope->load());
+    const int lpfOrder = Params::slopeOrder (mp.lpfSlope->load());
     const bool snap = sp.snap->load() > 0.5f;
     const bool harm = sp.harm->load() > 0.5f;
 
@@ -463,8 +463,8 @@ void SubStationAudioProcessor::processOuter (float* const* io, int chans, int n)
     {
         const int len = juce::jmin (subBlock, n - s);
 
-        if (hpfOn) outerHpf.set (fs, outerHpfS.next (sp.hpfFreq->load()), true,  hpfSteep);
-        if (lpfOn) outerLpf.set (fs, outerLpfS.next (mp.lpfFreq->load()), false, lpfSteep);
+        if (hpfOn) outerHpf.set (fs, outerHpfS.next (sp.hpfFreq->load()), true,  hpfOrder);
+        if (lpfOn) outerLpf.set (fs, outerLpfS.next (mp.lpfFreq->load()), false, lpfOrder);
 
         for (int e = 0; e < Params::numBandEqs; ++e)
         {
@@ -521,8 +521,8 @@ void SubStationAudioProcessor::processBand (Band& b, Params::Band which, int cha
     // Band-local filters only: the sub HPF and mid LPF live in the full-band stage (processOuter).
     const bool hpfOn  = ! isSub && p.hpfOn->load() > 0.5f;
     const bool lpfOn  = isSub && p.lpfOn->load() > 0.5f;
-    const bool hpfSteep = p.hpfSlope->load() > 0.5f;
-    const bool lpfSteep = p.lpfSlope->load() > 0.5f;
+    const int hpfOrder = Params::slopeOrder (p.hpfSlope->load());
+    const int lpfOrder = Params::slopeOrder (p.lpfSlope->load());
     const bool useEq  = ! isSub;   // sub notes also live in processOuter
 
     const bool compOn = p.compOn->load() > 0.5f;
@@ -546,8 +546,8 @@ void SubStationAudioProcessor::processBand (Band& b, Params::Band which, int cha
     {
         const int len = juce::jmin (subBlock, n - s);
 
-        if (hpfOn) b.hpf.set (fs, b.hpfS.next (p.hpfFreq->load()), true,  hpfSteep);
-        if (lpfOn) b.lpf.set (fs, b.lpfS.next (p.lpfFreq->load()), false, lpfSteep);
+        if (hpfOn) b.hpf.set (fs, b.hpfS.next (p.hpfFreq->load()), true,  hpfOrder);
+        if (lpfOn) b.lpf.set (fs, b.lpfS.next (p.lpfFreq->load()), false, lpfOrder);
 
         if (useEq)
             for (int e = 0; e < Params::numBandEqs; ++e)
@@ -652,7 +652,9 @@ void SubStationAudioProcessor::processBand (Band& b, Params::Band which, int cha
 //==============================================================================
 void SubStationAudioProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
-    if (auto xml = apvts.copyState().createXml())
+    auto state = apvts.copyState();
+    state.setProperty ("slopeSteps", 6, nullptr);   // marks the 6-step slope layout (see setStateInformation)
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
 }
 
@@ -660,7 +662,15 @@ void SubStationAudioProcessor::setStateInformation (const void* data, int size)
 {
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
+        {
+            // Sessions from v1.4 and earlier had two slopes: 0 = 12 dB/oct, 1 = 24 dB/oct.
+            // Move them to their place in the 6-step list so they sound the same.
+            if (! xml->hasAttribute ("slopeSteps"))
+                for (auto* e : xml->getChildIterator())
+                    if (e->getStringAttribute ("id").endsWith ("_slope"))
+                        e->setAttribute ("value", e->getDoubleAttribute ("value") > 0.5 ? 3.0 : 1.0);
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        }
 }
 
 juce::AudioProcessorEditor* SubStationAudioProcessor::createEditor()

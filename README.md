@@ -51,7 +51,7 @@ The current latency is shown under the lamp. Switching modes clears the processi
 
 ## Sections
 
-**Filters:** HPF and LPF on each band, 12 or 24 dB/oct. The sub HPF (15–150 Hz, on by default at 30 Hz) handles rumble. The mid LPF (1–20 kHz, on by default at 8 kHz) tames string and fret noise.
+**Filters:** HPF and LPF on each band, with a stepped dB/OCT knob: 6, 12, 18, 24, 48 or 72 dB/oct (Butterworth; 24 is the default, and sessions from v1.4 or earlier keep their 12 or 24). The sub HPF (15–150 Hz, on by default at 30 Hz) handles rumble. The mid LPF (1–20 kHz, on by default at 8 kHz) tames string and fret noise.
 
 **Notes (sub):** two very narrow bells (Q 1–30, −24/+12 dB) for single notes that jump out or vanish. The frequency readout shows the note name (e.g. `41.2 Hz E1`).
 - **SNAP** locks both notes to the nearest equal-tempered pitch (A = 440 Hz).
